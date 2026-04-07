@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>マッチ棒で読む『三四郎』- 動画版</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body {
+    width:100%; height:100%;
+    background:#0a0a0a;
+    font-family: 'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', Georgia, serif;
+    overflow: hidden;
+  }
+
+  #player {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  #stage {
+    width: min(960px, 100vw);
+    aspect-ratio: 16/9;
+    position: relative;
+    overflow: hidden;
+    border-radius: 4px;
+    box-shadow: 0 0 80px rgba(0,0,0,0.8);
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    pointer-events: none;
+  }
+  .slide.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .slide svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 控制栏 */
+  #controls {
+    width: min(960px, 100vw);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #111;
+  }
+  #playBtn {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: #4a8a5a;
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s;
+  }
+  #playBtn:hover { background: #2d6a3d; }
+
+  /* 音量控制 */
+  #soundBtn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 1px solid #444;
+    background: #1e1e1e;
+    color: #aaa;
+    font-size: 0.9rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s, color 0.2s;
+  }
+  #soundBtn:hover { background: #333; color: #fff; }
+  #soundBtn.active { background: #2d5a3d; color: #8ad8a0; border-color: #4a8a5a; }
+
+  #narrBtn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 1px solid #444;
+    background: #1e1e1e;
+    color: #aaa;
+    font-size: 0.9rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s, color 0.2s;
+  }
+  #narrBtn:hover { background: #333; color: #fff; }
+  #narrBtn.active { background: #3a3060; color: #a0a0f0; border-color: #6060c0; }
+
+  #progressBar {
+    flex: 1;
+    height: 6px;
+    background: #333;
+    border-radius: 3px;
+    cursor: pointer;
+    position: relative;
+  }
+  #progressFill {
+    height: 100%;
+    background: linear-gradient(90deg, #4a8a5a, #6ab870);
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.3s linear;
+  }
+
+  #slideInfo {
+    color: #888;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    letter-spacing: 0.05em;
+    min-width: 44px;
+  }
+
+  /* 字幕栏 */
+  #subtitle {
+    width: min(960px, 100vw);
+    min-height: 54px;
+    background: #0d0d0d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 24px;
+    border-top: 1px solid #1a1a1a;
+  }
+  #subtitleText {
+    color: #e8d8b8;
+    font-size: 1rem;
+    text-align: center;
+    line-height: 1.7;
+    letter-spacing: 0.05em;
+    transition: opacity 0.4s;
+    max-width: 860px;
+  }
+
+  /* 场景指示器 */
+  #dots {
+    display: flex;
+    gap: 8px;
+    padding: 8px 0 4px;
+  }
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #444;
+    cursor: pointer;
+    transition: background 0.3s, transform 0.2s;
+  }
+  .dot.active {
+    background: #4a8a5a;
+    transform: scale(1.5);
+  }
+
+  /* SVG 动画 */
+  @keyframes walkRight {
+    0%   { transform: translateX(-60px); }
+    100% { transform: translateX(0px); }
+  }
+  @keyframes sway {
+    0%,100% { transform: rotate(-3deg); }
+    50%      { transform: rotate(3deg); }
+  }
+  @keyframes float {
+    0%,100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+  }
+  @keyframes fadeIn {
+    from { opacity:0; } to { opacity:1; }
+  }
+  @keyframes blink {
+    0%,100% { opacity:1; } 50% { opacity:0.3; }
+  }
+  @keyframes heartbeat {
+    0%,100% { transform: scale(1); } 50% { transform: scale(1.3); }
+  }
+  @keyframes fall {
+    0% { transform: translateY(-10px) rotate(0deg); opacity:1; }
+    100% { transform: translateY(50px) rotate(30deg); opacity:0; }
+  }
+  @keyframes trainMove {
+    0%   { transform: translateX(0); }
+    100% { transform: translateX(-8px); }
+  }
+  @keyframes smoke {
+    0%   { transform: translateY(0) scale(0.5); opacity: 0.7; }
+    100% { transform: translateY(-30px) scale(1.5); opacity: 0; }
+  }
+  @keyframes ripple {
+    0%   { r: 5; opacity: 0.8; }
+    100% { r: 25; opacity: 0; }
+  }
+  @keyframes slideUp {
+    from { transform: translateY(20px); opacity:0; }
+    to   { transform: translateY(0); opacity:1; }
+  }
+  @keyframes shimmer {
+    0%,100% { opacity:0.6; } 50% { opacity:1; }
+  }
+  @keyframes pulse {
+    0%,100% { transform: scale(1); opacity:1; }
+    50%      { transform: scale(1.05); opacity:0.8; }
+  }
+</style>
+</head>
+<body>
+
+<div id="player">
+
+  <div id="dots"></div>
+
+  <div id="stage">
+
+    <!-- ===== SLIDE 0: 封面 ===== -->
+    <div class="slide active" id="s0">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bg0" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1a3020"/>
+            <stop offset="100%" stop-color="#0a1810"/>
+          </linearGradient>
+          <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f0d878"/>
+            <stop offset="100%" stop-color="#c8a050"/>
+          </linearGradient>
+        </defs>
+        <rect width="960" height="540" fill="url(#bg0)"/>
+
+        <!-- 装饰圆 -->
+        <circle cx="480" cy="250" r="230" fill="none" stroke="#2a5a3a" stroke-width="1" opacity="0.4"/>
+        <circle cx="480" cy="250" r="200" fill="none" stroke="#2a5a3a" stroke-width="0.5" opacity="0.25"/>
+
+        <!-- 主火柴人（更大、更清晰） -->
+        <g style="animation: float 3s ease-in-out infinite;">
+          <!-- 头 -->
+          <circle cx="480" cy="165" r="44" stroke="#e8d8a0" stroke-width="3.5" fill="none"/>
+          <!-- 眼睛 -->
+          <circle cx="466" cy="159" r="4" fill="#e8d8a0"/>
+          <circle cx="494" cy="159" r="4" fill="#e8d8a0"/>
+          <!-- 嘴（迷茫） -->
+          <path d="M468 176 Q480 171 492 176" stroke="#e8d8a0" stroke-width="2.5" fill="none"/>
+          <!-- 身体 -->
+          <line x1="480" y1="209" x2="480" y2="288" stroke="#e8d8a0" stroke-width="4" stroke-linecap="round"/>
+          <!-- 左臂（拿书） -->
+          <line x1="480" y1="232" x2="434" y2="256" stroke="#e8d8a0" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- 右臂（指天） -->
+          <line x1="480" y1="232" x2="524" y2="216" stroke="#e8d8a0" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- 书 -->
+          <rect x="416" y="253" width="26" height="18" rx="2" fill="#c8a050"/>
+          <line x1="429" y1="253" x2="429" y2="271" stroke="#1a3020" stroke-width="1.5"/>
+          <!-- 左腿 -->
+          <line x1="480" y1="288" x2="455" y2="342" stroke="#e8d8a0" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- 右腿 -->
+          <line x1="480" y1="288" x2="505" y2="342" stroke="#e8d8a0" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- 左脚 -->
+          <line x1="455" y1="342" x2="438" y2="352" stroke="#e8d8a0" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- 右脚 -->
+          <line x1="505" y1="342" x2="522" y2="352" stroke="#e8d8a0" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- 问号 -->
+          <text x="532" y="148" font-size="38" fill="#f0d878" font-family="serif" style="animation: blink 2s infinite;">？</text>
+        </g>
+
+        <!-- 主标题 -->
+        <text x="480" y="420" font-size="72" fill="url(#goldGrad)" text-anchor="middle" letter-spacing="16" font-family="Yu Mincho, Hiragino Mincho ProN, serif" style="animation: slideUp 1s ease-out;">三四郎</text>
+
+        <!-- 副标题 -->
+        <text x="480" y="456" font-size="18" fill="#8ab898" text-anchor="middle" letter-spacing="6" style="animation: slideUp 1.2s ease-out;">夏目漱石　／　1908年（明治41年）</text>
+
+        <!-- 说明框 -->
+        <rect x="280" y="474" width="400" height="34" rx="5" fill="none" stroke="#4a7a5a" stroke-width="1.5"/>
+        <text x="480" y="497" font-size="15" fill="#b0c8b0" text-anchor="middle" letter-spacing="3">マッチ棒でわかる日本文学</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 1: 概要 ===== -->
+    <div class="slide" id="s1">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <rect width="960" height="540" fill="#f5edd8"/>
+        <!-- 纸张纹理线 -->
+        <line x1="0" y1="85" x2="960" y2="85" stroke="#d0c4a0" stroke-width="0.8"/>
+        <line x1="0" y1="460" x2="960" y2="460" stroke="#d0c4a0" stroke-width="0.8"/>
+
+        <!-- 标签 -->
+        <rect x="36" y="28" width="160" height="36" rx="18" fill="#2d5a3d"/>
+        <text x="116" y="52" font-size="15" fill="#f5edd8" text-anchor="middle" letter-spacing="2">INTRO · 概要</text>
+
+        <!-- 右侧信息区 -->
+        <g style="animation: slideUp 0.8s ease-out;">
+          <text x="380" y="104" font-size="26" fill="#1a3a1a" letter-spacing="4" font-weight="bold">『三四郎』とは？</text>
+          <line x1="380" y1="116" x2="900" y2="116" stroke="#4a8a5a" stroke-width="2"/>
+
+          <!-- 条目 1 -->
+          <rect x="378" y="132" width="24" height="24" rx="4" fill="#2d5a3d"/>
+          <text x="390" y="149" font-size="14" fill="#fff" text-anchor="middle">1</text>
+          <text x="416" y="150" font-size="17" fill="#3a3a3a">1908年（明治41年）朝日新聞に連載</text>
+
+          <!-- 条目 2 -->
+          <rect x="378" y="170" width="24" height="24" rx="4" fill="#2d5a3d"/>
+          <text x="390" y="187" font-size="14" fill="#fff" text-anchor="middle">2</text>
+          <text x="416" y="188" font-size="17" fill="#3a3a3a">主人公：小川三四郎（23歳・熊本出身）</text>
+
+          <!-- 条目 3 -->
+          <rect x="378" y="208" width="24" height="24" rx="4" fill="#2d5a3d"/>
+          <text x="390" y="225" font-size="14" fill="#fff" text-anchor="middle">3</text>
+          <text x="416" y="226" font-size="17" fill="#3a3a3a">東京帝国大学に入学し都市の洗礼を受ける</text>
+
+          <!-- 条目 4 -->
+          <rect x="378" y="246" width="24" height="24" rx="4" fill="#2d5a3d"/>
+          <text x="390" y="263" font-size="14" fill="#fff" text-anchor="middle">4</text>
+          <text x="416" y="264" font-size="17" fill="#3a3a3a">謎めいた女性・美禰子に恋をする</text>
+
+          <!-- 条目 5 -->
+          <rect x="378" y="284" width="24" height="24" rx="4" fill="#2d5a3d"/>
+          <text x="390" y="301" font-size="14" fill="#fff" text-anchor="middle">5</text>
+          <text x="416" y="302" font-size="17" fill="#3a3a3a">日本初の本格的な教養小説（成長小説）</text>
+
+          <!-- 重点框 -->
+          <rect x="378" y="330" width="492" height="68" rx="8" fill="#e8f4e0" stroke="#4a8a5a" stroke-width="2"/>
+          <text x="624" y="362" font-size="17" fill="#2a5a2a" text-anchor="middle">💡 村上春樹が「最も好きな日本文学の一つ」</text>
+          <text x="624" y="386" font-size="16" fill="#2a5a2a" text-anchor="middle">と語ったことでも知られる名作</text>
+        </g>
+
+        <!-- 左侧火柴人·思考 -->
+        <g style="animation: sway 3s ease-in-out infinite; transform-origin: 170px 340px;">
+          <circle cx="170" cy="140" r="36" stroke="#3a3a3a" stroke-width="2.5" fill="none"/>
+          <circle cx="158" cy="133" r="4" fill="#3a3a3a"/>
+          <circle cx="182" cy="133" r="4" fill="#3a3a3a"/>
+          <path d="M160 152 Q170 147 180 152" stroke="#3a3a3a" stroke-width="2.5" fill="none"/>
+          <line x1="170" y1="176" x2="170" y2="256" stroke="#3a3a3a" stroke-width="3" stroke-linecap="round"/>
+          <line x1="170" y1="204" x2="136" y2="224" stroke="#3a3a3a" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="170" y1="204" x2="204" y2="220" stroke="#3a3a3a" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="170" y1="256" x2="150" y2="300" stroke="#3a3a3a" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="170" y1="256" x2="190" y2="300" stroke="#3a3a3a" stroke-width="2.5" stroke-linecap="round"/>
+        </g>
+
+        <!-- 思考泡泡 -->
+        <circle cx="218" cy="108" r="6" fill="#c8a050" opacity="0.5"/>
+        <circle cx="240" cy="90" r="10" fill="#c8a050" opacity="0.6"/>
+        <circle cx="266" cy="72" r="15" fill="#c8a050" opacity="0.7"/>
+        <text x="266" y="77" font-size="13" fill="#5a3a10" text-anchor="middle">東京？</text>
+
+        <!-- 页码 -->
+        <text x="480" y="492" font-size="14" fill="#aaa" text-anchor="middle">01 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 2: 三四郎出发 ===== -->
+    <div class="slide" id="s2">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#b8d8f0"/>
+            <stop offset="100%" stop-color="#d8f0e0"/>
+          </linearGradient>
+        </defs>
+        <rect width="960" height="390" fill="url(#skyGrad)"/>
+        <rect x="0" y="390" width="960" height="150" fill="#7aaa60"/>
+
+        <!-- 远山 -->
+        <polygon points="0,340 120,190 230,310 350,170 480,340" fill="#5a9050" opacity="0.5"/>
+        <polygon points="380,340 520,150 660,290 800,130 900,300 960,340" fill="#4a8048" opacity="0.6"/>
+
+        <!-- 电线杆 -->
+        <line x1="680" y1="160" x2="680" y2="390" stroke="#6a5030" stroke-width="3"/>
+        <line x1="660" y1="200" x2="700" y2="200" stroke="#6a5030" stroke-width="2.5"/>
+        <line x1="820" y1="180" x2="820" y2="390" stroke="#6a5030" stroke-width="3"/>
+        <line x1="800" y1="220" x2="840" y2="220" stroke="#6a5030" stroke-width="2.5"/>
+        <!-- 电线 -->
+        <path d="M660,200 Q740,205 800,220" stroke="#4a3828" stroke-width="1.5" fill="none"/>
+        <path d="M700,200 Q760,206 840,220" stroke="#4a3828" stroke-width="1.5" fill="none"/>
+
+        <!-- 铁轨 -->
+        <line x1="0" y1="406" x2="960" y2="406" stroke="#6a5030" stroke-width="4"/>
+        <line x1="0" y1="422" x2="960" y2="422" stroke="#6a5030" stroke-width="4"/>
+        <line x1="60" y1="403" x2="60" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="160" y1="403" x2="160" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="260" y1="403" x2="260" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="360" y1="403" x2="360" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="460" y1="403" x2="460" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="560" y1="403" x2="560" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="660" y1="403" x2="660" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="760" y1="403" x2="760" y2="426" stroke="#5a4020" stroke-width="10"/>
+        <line x1="860" y1="403" x2="860" y2="426" stroke="#5a4020" stroke-width="10"/>
+
+        <!-- 蒸汽火车 -->
+        <g style="animation: trainMove 0.3s ease-in-out infinite alternate;">
+          <!-- 车头 -->
+          <rect x="64" y="308" width="128" height="88" rx="7" fill="#5a4030" stroke="#3a2818" stroke-width="2.5"/>
+          <circle cx="198" cy="396" r="22" fill="#3a2818" stroke="#1a1008" stroke-width="2"/>
+          <circle cx="198" cy="396" r="11" fill="#5a4030"/>
+          <rect x="165" y="288" width="46" height="28" rx="4" fill="#4a3020" stroke="#3a2018" stroke-width="2"/>
+          <!-- 烟 -->
+          <circle cx="185" cy="268" r="10" fill="#d0c8b8" opacity="0.6" style="animation: smoke 1.5s ease-out infinite;"/>
+          <circle cx="196" cy="249" r="13" fill="#c8c0a8" opacity="0.5" style="animation: smoke 1.5s ease-out infinite 0.5s;"/>
+          <circle cx="182" cy="229" r="16" fill="#b8b0a0" opacity="0.4" style="animation: smoke 1.5s ease-out infinite 1s;"/>
+
+          <!-- 车厢1 -->
+          <rect x="198" y="318" width="170" height="76" rx="5" fill="#6a5040" stroke="#4a3020" stroke-width="2.5"/>
+          <rect x="215" y="330" width="52" height="36" rx="4" fill="#90c8d0" stroke="#4a3020" stroke-width="2"/>
+          <rect x="298" y="330" width="52" height="36" rx="4" fill="#90c8d0" stroke="#4a3020" stroke-width="2"/>
+          <circle cx="245" cy="396" r="16" fill="#3a2818"/>
+          <circle cx="245" cy="396" r="8" fill="#5a4030"/>
+          <circle cx="343" cy="396" r="16" fill="#3a2818"/>
+          <circle cx="343" cy="396" r="8" fill="#5a4030"/>
+
+          <!-- 三四郎在窗口（更明显） -->
+          <circle cx="316" cy="334" r="14" stroke="#f0c870" stroke-width="2.5" fill="#6a5040"/>
+          <circle cx="310" cy="330" r="2.5" fill="#f0c870"/>
+          <circle cx="322" cy="330" r="2.5" fill="#f0c870"/>
+          <text x="332" y="318" font-size="18" fill="#f0c870" font-weight="bold">？</text>
+
+          <!-- 车厢2 -->
+          <rect x="374" y="318" width="170" height="76" rx="5" fill="#6a5040" stroke="#4a3020" stroke-width="2.5"/>
+          <rect x="391" y="330" width="52" height="36" rx="4" fill="#90c8d0" stroke="#4a3020" stroke-width="2"/>
+          <rect x="474" y="330" width="52" height="36" rx="4" fill="#90c8d0" stroke="#4a3020" stroke-width="2"/>
+          <circle cx="421" cy="396" r="16" fill="#3a2818"/>
+          <circle cx="421" cy="396" r="8" fill="#5a4030"/>
+          <circle cx="519" cy="396" r="16" fill="#3a2818"/>
+          <circle cx="519" cy="396" r="8" fill="#5a4030"/>
+        </g>
+
+        <!-- 顶部标题栏 -->
+        <rect x="0" y="0" width="960" height="68" fill="rgba(0,0,0,0.55)"/>
+        <text x="480" y="44" font-size="24" fill="#f5e6c8" text-anchor="middle" letter-spacing="4" font-weight="bold">第一章：汽車に乗って東京へ！</text>
+
+        <!-- 注释卡（更大字体） -->
+        <rect x="550" y="136" width="378" height="152" rx="10" fill="rgba(255,255,255,0.88)" stroke="#c8a050" stroke-width="2"/>
+        <text x="739" y="168" font-size="20" fill="#2a2a2a" text-anchor="middle" letter-spacing="2" font-weight="bold">三四郎、上京する</text>
+        <line x1="572" y1="180" x2="906" y2="180" stroke="#c8d0c0" stroke-width="1.5"/>
+        <text x="739" y="208" font-size="17" fill="#4a4a4a" text-anchor="middle">熊本の田舎から</text>
+        <text x="739" y="232" font-size="17" fill="#4a4a4a" text-anchor="middle">東京帝国大学へ進学！</text>
+        <text x="739" y="258" font-size="16" fill="#8a6030" text-anchor="middle">初めての都会に戸惑う…</text>
+
+        <text x="480" y="502" font-size="14" fill="#ccc" text-anchor="middle" opacity="0.8">02 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 3: 三个世界（全新布局：横排三列，绝无叠加） ===== -->
+    <div class="slide" id="s3">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <rect width="960" height="540" fill="#f0ece0"/>
+
+        <!-- 顶部标签栏 -->
+        <rect x="0" y="0" width="960" height="64" fill="#2d5a3d"/>
+        <text x="480" y="40" font-size="22" fill="#f5edd8" text-anchor="middle" letter-spacing="3" font-weight="bold">三四郎が迷い込む「三つの世界」</text>
+        <text x="480" y="58" font-size="13" fill="#a0c8a0" text-anchor="middle" letter-spacing="2">CONCEPT · 三つの世界</text>
+
+        <!-- ============ 世界1：故乡（左列 x中心=160） ============ -->
+        <!-- 标题卡 -->
+        <rect x="20" y="78" width="280" height="40" rx="8" fill="#e0f0d8" stroke="#4a8a4a" stroke-width="2"/>
+        <text x="160" y="104" font-size="18" fill="#1a5a1a" text-anchor="middle" font-weight="bold">① 第一世界</text>
+
+        <!-- 图示区域（圆形，内含插图） -->
+        <circle cx="160" cy="220" r="90" fill="#e8f5e0" stroke="#4a8a4a" stroke-width="2.5"/>
+        <!-- 山景 -->
+        <polygon points="90,278 130,210 160,248 192,198 240,278" fill="#6aaa5a" stroke="#4a7a4a" stroke-width="1.5"/>
+        <!-- 小屋 -->
+        <rect x="138" y="256" width="36" height="28" fill="#c8906a" stroke="#8a5030" stroke-width="1.5"/>
+        <polygon points="132,260 156,232 180,260" fill="#8a5030"/>
+        <!-- 小人 -->
+        <circle cx="208" cy="248" r="11" stroke="#b07050" stroke-width="2" fill="none"/>
+        <line x1="208" y1="259" x2="208" y2="278" stroke="#b07050" stroke-width="2" stroke-linecap="round"/>
+        <line x1="208" y1="266" x2="197" y2="273" stroke="#b07050" stroke-width="2" stroke-linecap="round"/>
+        <line x1="208" y1="266" x2="219" y2="273" stroke="#b07050" stroke-width="2" stroke-linecap="round"/>
+
+        <!-- 世界1文字说明（圆圈完全下方） -->
+        <rect x="20" y="322" width="280" height="80" rx="8" fill="#d8f0d0" stroke="#4a8a4a" stroke-width="1.5"/>
+        <text x="160" y="346" font-size="17" fill="#2a5a2a" text-anchor="middle" font-weight="bold">故郷・家族</text>
+        <text x="160" y="368" font-size="15" fill="#3a6a3a" text-anchor="middle">熊本の温かい世界</text>
+        <text x="160" y="388" font-size="13" fill="#5a8a5a" text-anchor="middle" font-style="italic">居場所・安心</text>
+
+        <!-- ============ 世界2：学问（中列 x中心=480） ============ -->
+        <!-- 标题卡 -->
+        <rect x="340" y="78" width="280" height="40" rx="8" fill="#d8e8f8" stroke="#4a6a9a" stroke-width="2"/>
+        <text x="480" y="104" font-size="18" fill="#1a3a7a" text-anchor="middle" font-weight="bold">② 第二世界</text>
+
+        <!-- 图示区域 -->
+        <circle cx="480" cy="220" r="90" fill="#e0ecf8" stroke="#4a6a9a" stroke-width="2.5"/>
+        <!-- 大学建筑 -->
+        <rect x="438" y="220" width="84" height="56" fill="#e8e0d0" stroke="#8a7a60" stroke-width="1.5"/>
+        <polygon points="430,224 480,172 530,224" fill="#b0a080" stroke="#8a7860" stroke-width="1.5"/>
+        <!-- 窗户 -->
+        <rect x="446" y="228" width="14" height="18" rx="2" fill="#90c8d0" stroke="#6a5a48" stroke-width="1"/>
+        <rect x="466" y="228" width="14" height="18" rx="2" fill="#90c8d0" stroke="#6a5a48" stroke-width="1"/>
+        <rect x="500" y="228" width="14" height="18" rx="2" fill="#90c8d0" stroke="#6a5a48" stroke-width="1"/>
+        <!-- 书旗 -->
+        <rect x="455" y="188" width="15" height="20" rx="1" fill="#c05030"/>
+        <rect x="473" y="188" width="15" height="20" rx="1" fill="#3050a0"/>
+        <!-- 台阶 -->
+        <rect x="462" y="274" width="36" height="5" fill="#c0b090"/>
+
+        <!-- 世界2文字说明 -->
+        <rect x="340" y="322" width="280" height="80" rx="8" fill="#d0e4f8" stroke="#4a6a9a" stroke-width="1.5"/>
+        <text x="480" y="346" font-size="17" fill="#2a4a7a" text-anchor="middle" font-weight="bold">学問・知識</text>
+        <text x="480" y="368" font-size="15" fill="#3a5a8a" text-anchor="middle">東京帝国大学</text>
+        <text x="480" y="388" font-size="13" fill="#5a7aaa" text-anchor="middle" font-style="italic">知識・成長</text>
+
+        <!-- ============ 世界3：恋爱（右列 x中心=800） ============ -->
+        <!-- 标题卡 -->
+        <rect x="660" y="78" width="280" height="40" rx="8" fill="#f8e8e0" stroke="#a84a6a" stroke-width="2"/>
+        <text x="800" y="104" font-size="18" fill="#7a1a3a" text-anchor="middle" font-weight="bold">③ 第三世界</text>
+
+        <!-- 图示区域 -->
+        <circle cx="800" cy="220" r="90" fill="#fdf0f4" stroke="#a84a6a" stroke-width="2.5"/>
+        <!-- 美禰子火柴人（女性） -->
+        <circle cx="790" cy="190" r="18" stroke="#b84a6a" stroke-width="2.5" fill="none"/>
+        <circle cx="783" cy="185" r="2.5" fill="#b84a6a"/>
+        <circle cx="797" cy="185" r="2.5" fill="#b84a6a"/>
+        <path d="M783 200 Q790 196 797 200" stroke="#b84a6a" stroke-width="2" fill="none"/>
+        <line x1="790" y1="208" x2="790" y2="246" stroke="#b84a6a" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="790" y1="222" x2="770" y2="232" stroke="#b84a6a" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="790" y1="222" x2="810" y2="232" stroke="#b84a6a" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M776 246 Q790 264 804 246" stroke="#b84a6a" stroke-width="2.5" fill="none"/>
+        <line x1="779" y1="255" x2="773" y2="278" stroke="#b84a6a" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="801" y1="255" x2="807" y2="278" stroke="#b84a6a" stroke-width="2.5" stroke-linecap="round"/>
+        <!-- 爱心装饰 -->
+        <text x="818" y="196" font-size="22" fill="#e04060" style="animation: heartbeat 1.5s infinite;">♡</text>
+        <!-- 台词小标签（在圆内上方留白区） -->
+        <text x="800" y="178" font-size="13" fill="#8a2a4a" text-anchor="middle" font-style="italic">ストレイ・シープ</text>
+
+        <!-- 世界3文字说明 -->
+        <rect x="660" y="322" width="280" height="80" rx="8" fill="#f8e0ea" stroke="#a84a6a" stroke-width="1.5"/>
+        <text x="800" y="346" font-size="17" fill="#7a1a3a" text-anchor="middle" font-weight="bold">恋愛・美禰子</text>
+        <text x="800" y="368" font-size="15" fill="#8a2a4a" text-anchor="middle">謎めいた都会の女性</text>
+        <text x="800" y="388" font-size="13" fill="#a86080" text-anchor="middle" font-style="italic">憧れ・惑い</text>
+
+        <!-- ============ 中心：三四郎本人（最底部独立区域） ============ -->
+        <rect x="320" y="418" width="320" height="86" rx="12" fill="#3a3020" stroke="#c8a050" stroke-width="2"/>
+        <!-- 小火柴人 -->
+        <circle cx="392" cy="443" r="14" stroke="#e8d8a0" stroke-width="2" fill="none"/>
+        <circle cx="387" cy="439" r="2" fill="#e8d8a0"/>
+        <circle cx="397" cy="439" r="2" fill="#e8d8a0"/>
+        <line x1="392" y1="457" x2="392" y2="484" stroke="#e8d8a0" stroke-width="2" stroke-linecap="round"/>
+        <line x1="392" y1="466" x2="380" y2="474" stroke="#e8d8a0" stroke-width="2" stroke-linecap="round"/>
+        <line x1="392" y1="466" x2="404" y2="474" stroke="#e8d8a0" stroke-width="2" stroke-linecap="round"/>
+        <text x="412" y="443" font-size="20" fill="#f0d060" style="animation: blink 1.5s infinite;">？</text>
+        <!-- 文字 -->
+        <text x="530" y="450" font-size="18" fill="#f0d878" text-anchor="middle" font-weight="bold">三四郎はどこへ？</text>
+        <text x="530" y="472" font-size="15" fill="#c8b880" text-anchor="middle">三つの世界の間で迷い続ける</text>
+        <text x="530" y="492" font-size="13" fill="#a09070" text-anchor="middle" font-style="italic">ストレイ・シープ（迷える羊）</text>
+
+        <!-- 三列之间的连接箭头 -->
+        <!-- 左→中 -->
+        <line x1="308" y1="220" x2="382" y2="220" stroke="#888" stroke-width="2" stroke-dasharray="6,4"/>
+        <polygon points="382,220 370,214 370,226" fill="#888"/>
+        <!-- 中→右 -->
+        <line x1="578" y1="220" x2="702" y2="220" stroke="#888" stroke-width="2" stroke-dasharray="6,4"/>
+        <polygon points="702,220 690,214 690,226" fill="#888"/>
+
+        <!-- 页码 -->
+        <text x="480" y="528" font-size="13" fill="#aaa" text-anchor="middle">03 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 4: 美禰子登场 ===== -->
+    <div class="slide" id="s4">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="pondBg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#b8e0b8"/>
+            <stop offset="60%" stop-color="#98d098"/>
+            <stop offset="100%" stop-color="#78b880"/>
+          </linearGradient>
+        </defs>
+        <rect width="960" height="540" fill="url(#pondBg)"/>
+
+        <!-- 远景树 -->
+        <ellipse cx="80" cy="240" rx="72" ry="96" fill="#4a8848" opacity="0.6"/>
+        <line x1="80" y1="335" x2="80" y2="430" stroke="#3a5828" stroke-width="10"/>
+        <ellipse cx="880" cy="210" rx="80" ry="108" fill="#3a8040" opacity="0.7"/>
+        <line x1="880" y1="316" x2="880" y2="430" stroke="#2a5020" stroke-width="12"/>
+        <!-- 柳树 -->
+        <line x1="500" y1="50" x2="500" y2="230" stroke="#4a6828" stroke-width="7"/>
+        <path d="M500,80 Q454,135 420,210" stroke="#5a7838" stroke-width="2.5" fill="none" opacity="0.8" style="animation: sway 4s ease-in-out infinite;"/>
+        <path d="M500,95 Q548,148 578,218" stroke="#5a7838" stroke-width="2.5" fill="none" opacity="0.8" style="animation: sway 4s ease-in-out infinite 0.5s;"/>
+        <path d="M500,68 Q442,122 408,190" stroke="#5a7838" stroke-width="2.5" fill="none" opacity="0.7" style="animation: sway 4s ease-in-out infinite 1s;"/>
+
+        <!-- 池塘 -->
+        <ellipse cx="480" cy="410" rx="300" ry="84" fill="#6aacd0" opacity="0.7" stroke="#4a88a8" stroke-width="2"/>
+        <circle cx="480" cy="410" r="24" fill="none" stroke="#4a90b8" stroke-width="1.5" opacity="0.5" style="animation: ripple 2s ease-out infinite;"/>
+        <circle cx="480" cy="410" r="24" fill="none" stroke="#4a90b8" stroke-width="1.5" opacity="0.4" style="animation: ripple 2s ease-out infinite 1s;"/>
+        <ellipse cx="354" cy="426" rx="28" ry="11" fill="#3a8838" opacity="0.8"/>
+        <ellipse cx="606" cy="430" rx="23" ry="9" fill="#3a8838" opacity="0.8"/>
+
+        <!-- 三四郎（更大） -->
+        <g>
+          <circle cx="296" cy="288" r="28" stroke="#2a4828" stroke-width="3" fill="none"/>
+          <circle cx="287" cy="282" r="3" fill="#2a4828"/>
+          <circle cx="305" cy="282" r="3" fill="#2a4828"/>
+          <line x1="296" y1="316" x2="296" y2="380" stroke="#2a4828" stroke-width="3" stroke-linecap="round"/>
+          <line x1="296" y1="342" x2="268" y2="356" stroke="#2a4828" stroke-width="3" stroke-linecap="round"/>
+          <line x1="296" y1="342" x2="324" y2="336" stroke="#2a4828" stroke-width="3" stroke-linecap="round"/>
+          <line x1="296" y1="380" x2="278" y2="416" stroke="#2a4828" stroke-width="3" stroke-linecap="round"/>
+          <line x1="296" y1="380" x2="314" y2="416" stroke="#2a4828" stroke-width="3" stroke-linecap="round"/>
+          <!-- 目光线 -->
+          <line x1="322" y1="284" x2="566" y2="262" stroke="#c8a050" stroke-width="1.5" stroke-dasharray="6,5" opacity="0.8"/>
+          <!-- 爱心 -->
+          <text x="316" y="262" font-size="22" fill="#e04060" opacity="0.9" style="animation: heartbeat 2s infinite;">♡</text>
+          <!-- 脸红 -->
+          <circle cx="281" cy="298" r="8" fill="#f08080" opacity="0.35"/>
+          <circle cx="311" cy="298" r="8" fill="#f08080" opacity="0.35"/>
+        </g>
+
+        <!-- 三四郎名字标签 -->
+        <rect x="250" y="420" width="92" height="28" rx="5" fill="rgba(0,0,0,0.55)"/>
+        <text x="296" y="439" font-size="15" fill="#f5e6c8" text-anchor="middle">三四郎</text>
+
+        <!-- 美禰子（更大） -->
+        <g style="animation: float 3s ease-in-out infinite;">
+          <circle cx="610" cy="260" r="28" stroke="#a83a5a" stroke-width="3" fill="none"/>
+          <circle cx="601" cy="254" r="3" fill="#a83a5a"/>
+          <circle cx="619" cy="254" r="3" fill="#a83a5a"/>
+          <path d="M602 272 Q610 267 618 272" stroke="#a83a5a" stroke-width="2.5" fill="none"/>
+          <line x1="610" y1="288" x2="610" y2="348" stroke="#a83a5a" stroke-width="3" stroke-linecap="round"/>
+          <line x1="610" y1="312" x2="588" y2="324" stroke="#a83a5a" stroke-width="3" stroke-linecap="round"/>
+          <line x1="610" y1="312" x2="632" y2="322" stroke="#a83a5a" stroke-width="3" stroke-linecap="round"/>
+          <path d="M596 348 Q610 368 624 348" stroke="#a83a5a" stroke-width="3" fill="none"/>
+          <line x1="599" y1="360" x2="592" y2="390" stroke="#a83a5a" stroke-width="3" stroke-linecap="round"/>
+          <line x1="621" y1="360" x2="628" y2="390" stroke="#a83a5a" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="626" cy="243" r="6" fill="#e03868" opacity="0.9"/>
+        </g>
+
+        <!-- 美禰子名字标签 -->
+        <rect x="562" y="404" width="96" height="28" rx="5" fill="rgba(0,0,0,0.55)"/>
+        <text x="610" y="423" font-size="15" fill="#f5e6c8" text-anchor="middle">美禰子</text>
+
+        <!-- 台词泡泡（更大更清晰） -->
+        <rect x="648" y="184" width="220" height="54" rx="10" fill="white" stroke="#a83a5a" stroke-width="2"/>
+        <path d="M662,238 L646,260 L680,238" fill="white" stroke="#a83a5a" stroke-width="1.5"/>
+        <text x="758" y="214" font-size="18" fill="#7a1a3a" text-anchor="middle" font-weight="bold">ストレイ・シープ</text>
+        <text x="758" y="232" font-size="14" fill="#c86080" text-anchor="middle">（迷える羊）</text>
+
+        <!-- 顶部标题 -->
+        <rect x="0" y="0" width="960" height="66" fill="rgba(0,0,0,0.5)"/>
+        <text x="480" y="43" font-size="24" fill="#f5e6c8" text-anchor="middle" letter-spacing="4" font-weight="bold">第二章：池のほとりで美禰子と出会う</text>
+
+        <text x="480" y="502" font-size="14" fill="#fff" text-anchor="middle" opacity="0.7">04 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 5: 迷茫 ===== -->
+    <div class="slide" id="s5">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <rect width="960" height="540" fill="#eee8d8"/>
+
+        <!-- 标签 -->
+        <rect x="36" y="24" width="220" height="36" rx="18" fill="#2d5a3d"/>
+        <text x="146" y="48" font-size="16" fill="#f5edd8" text-anchor="middle" letter-spacing="2">THEME · 三四郎の悩み</text>
+
+        <!-- 主标题 -->
+        <text x="480" y="90" font-size="26" fill="#3a2a1a" text-anchor="middle" letter-spacing="3" font-weight="bold">行動できない青年・三四郎</text>
+        <line x1="120" y1="104" x2="840" y2="104" stroke="#b8a880" stroke-width="1.5"/>
+
+        <!-- 大号三四郎（左侧，更大） -->
+        <g>
+          <circle cx="188" cy="238" r="56" stroke="#3a3020" stroke-width="3.5" fill="none"/>
+          <circle cx="170" cy="228" r="5" fill="#3a3020"/>
+          <circle cx="206" cy="228" r="5" fill="#3a3020"/>
+          <ellipse cx="218" cy="220" rx="4.5" ry="7" fill="#80b8e0" opacity="0.75" style="animation: fall 2s ease-in infinite;"/>
+          <path d="M170 252 Q178 260 188 255 Q198 250 206 258" stroke="#3a3020" stroke-width="3" fill="none"/>
+          <line x1="188" y1="294" x2="188" y2="398" stroke="#3a3020" stroke-width="4" stroke-linecap="round"/>
+          <line x1="188" y1="334" x2="144" y2="356" stroke="#3a3020" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="188" y1="334" x2="232" y2="350" stroke="#3a3020" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="188" y1="398" x2="162" y2="448" stroke="#3a3020" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="188" y1="398" x2="214" y2="448" stroke="#3a3020" stroke-width="3.5" stroke-linecap="round"/>
+
+          <!-- 头上各种符号（不重叠） -->
+          <text x="100" y="148" font-size="34" fill="#c8a050" style="animation: float 2s infinite;">？</text>
+          <text x="152" y="132" font-size="26" fill="#e05050" style="animation: float 2.5s infinite 0.5s;">！</text>
+          <text x="210" y="140" font-size="22" fill="#c8a050" style="animation: float 2s infinite 1s;">…</text>
+          <text x="254" y="162" font-size="28" fill="#e05050" style="animation: heartbeat 2s infinite;">♡</text>
+        </g>
+
+        <!-- 右侧说明（更大字号，更多间距） -->
+        <!-- 框1 -->
+        <rect x="310" y="120" width="610" height="86" rx="8" fill="#fff" stroke="#d0c8a0" stroke-width="1.5"/>
+        <text x="336" y="148" font-size="11" fill="#888">😰</text>
+        <text x="352" y="150" font-size="18" fill="#3a3a3a" font-weight="bold">美禰子に惹かれているのに告白できない</text>
+        <text x="352" y="176" font-size="15" fill="#6a5050">「ストレイ・シープ」の意味もわからぬまま遠くから見つめるだけ</text>
+        <text x="352" y="196" font-size="14" fill="#8a6030">→ ただ傍観し続ける三四郎</text>
+
+        <!-- 框2 -->
+        <rect x="310" y="222" width="610" height="86" rx="8" fill="#fff" stroke="#d0c8a0" stroke-width="1.5"/>
+        <text x="336" y="250" font-size="11" fill="#888">📚</text>
+        <text x="352" y="252" font-size="18" fill="#3a3a3a" font-weight="bold">学問の世界でも迷い続ける</text>
+        <text x="352" y="278" font-size="15" fill="#6a5050">先生たちの批評に圧倒され、自分の意見が持てない</text>
+        <text x="352" y="298" font-size="14" fill="#8a6030">→ 知識があっても行動できない知識人</text>
+
+        <!-- 框3（绿色重点） -->
+        <rect x="310" y="324" width="610" height="88" rx="8" fill="#e8f4e0" stroke="#4a8a5a" stroke-width="2"/>
+        <text x="336" y="352" font-size="11" fill="#3a7a3a">💡</text>
+        <text x="352" y="354" font-size="18" fill="#2a5a2a" font-weight="bold">これが漱石のテーマ</text>
+        <text x="352" y="380" font-size="15" fill="#4a6a4a">近代化の波に飲み込まれた日本人の精神的な迷走</text>
+        <text x="352" y="400" font-size="14" fill="#4a6a4a">「三四郎」は明治の青年そのものを象徴している</text>
+
+        <text x="480" y="498" font-size="14" fill="#aaa" text-anchor="middle">05 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 6: 失恋 ===== -->
+    <div class="slide" id="s6">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="sadBg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#a0aac0"/>
+            <stop offset="100%" stop-color="#708090"/>
+          </linearGradient>
+        </defs>
+        <rect width="960" height="540" fill="url(#sadBg)"/>
+
+        <!-- 秋叶 -->
+        <text x="150" y="120" font-size="24" fill="#c87030" opacity="0.7" style="animation: fall 3s ease-in infinite;">🍂</text>
+        <text x="350" y="76" font-size="20" fill="#c87030" opacity="0.6" style="animation: fall 3s ease-in infinite 1s;">🍁</text>
+        <text x="650" y="96" font-size="22" fill="#c87030" opacity="0.5" style="animation: fall 3s ease-in infinite 0.5s;">🍂</text>
+        <text x="820" y="140" font-size="18" fill="#c87030" opacity="0.6" style="animation: fall 3s ease-in infinite 1.5s;">🍁</text>
+
+        <!-- 顶部标题 -->
+        <rect x="0" y="0" width="960" height="66" fill="rgba(0,0,0,0.45)"/>
+        <text x="480" y="43" font-size="24" fill="#f5e6c8" text-anchor="middle" letter-spacing="4" font-weight="bold">第三章：美禰子、突然の結婚</text>
+
+        <!-- 远处新郎新娘（更清晰） -->
+        <g>
+          <!-- 新郎 -->
+          <circle cx="730" cy="228" r="22" stroke="#6a6a80" stroke-width="2.5" fill="none"/>
+          <line x1="730" y1="250" x2="730" y2="308" stroke="#6a6a80" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="730" y1="272" x2="712" y2="284" stroke="#6a6a80" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="730" y1="272" x2="748" y2="280" stroke="#6a6a80" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="730" y1="308" x2="718" y2="344" stroke="#6a6a80" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="730" y1="308" x2="742" y2="344" stroke="#6a6a80" stroke-width="2.5" stroke-linecap="round"/>
+          <!-- 牵手 -->
+          <line x1="748" y1="280" x2="774" y2="288" stroke="#e0c050" stroke-width="3"/>
+          <!-- 新娘 -->
+          <circle cx="796" cy="220" r="22" stroke="#b04060" stroke-width="2.5" fill="none"/>
+          <circle cx="788" cy="214" r="2.5" fill="#b04060"/>
+          <circle cx="804" cy="214" r="2.5" fill="#b04060"/>
+          <path d="M788 232 Q796 228 804 232" stroke="#b04060" stroke-width="2" fill="none"/>
+          <line x1="796" y1="242" x2="796" y2="296" stroke="#b04060" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="796" y1="260" x2="774" y2="278" stroke="#b04060" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="796" y1="260" x2="814" y2="272" stroke="#b04060" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M782 296 Q796 314 810 296" stroke="#b04060" stroke-width="2.5" fill="none"/>
+          <line x1="784" y1="306" x2="778" y2="338" stroke="#b04060" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="808" y1="306" x2="814" y2="338" stroke="#b04060" stroke-width="2.5" stroke-linecap="round"/>
+          <!-- 结婚标志 -->
+          <text x="730" y="194" font-size="15" fill="#e0c050" text-anchor="middle" font-weight="bold">♡ 結婚 ♡</text>
+          <!-- 名字标签 -->
+          <rect x="616" y="354" width="244" height="28" rx="6" fill="rgba(0,0,0,0.45)"/>
+          <text x="738" y="373" font-size="15" fill="#f5e6c8" text-anchor="middle">美禰子と別の男性</text>
+        </g>
+
+        <!-- 三四郎，失落（更大） -->
+        <g>
+          <circle cx="228" cy="258" r="38" stroke="#3a4050" stroke-width="3.5" fill="none"/>
+          <circle cx="216" cy="250" r="4.5" fill="#3a4050"/>
+          <circle cx="240" cy="250" r="4.5" fill="#3a4050"/>
+          <path d="M215 272 Q228 266 241 272" stroke="#3a4050" stroke-width="3" fill="none"/>
+          <!-- 泪水 -->
+          <ellipse cx="213" cy="266" rx="3.5" ry="6" fill="#6aa0d0" opacity="0.85" style="animation: fall 1.8s ease-in infinite;"/>
+          <ellipse cx="243" cy="268" rx="3.5" ry="6" fill="#6aa0d0" opacity="0.85" style="animation: fall 1.8s ease-in infinite 0.5s;"/>
+          <!-- 驼背身体 -->
+          <line x1="228" y1="296" x2="222" y2="378" stroke="#3a4050" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="222" y1="330" x2="188" y2="352" stroke="#3a4050" stroke-width="3" stroke-linecap="round"/>
+          <line x1="222" y1="330" x2="252" y2="342" stroke="#3a4050" stroke-width="3" stroke-linecap="round"/>
+          <line x1="222" y1="378" x2="204" y2="420" stroke="#3a4050" stroke-width="3" stroke-linecap="round"/>
+          <line x1="222" y1="378" x2="240" y2="420" stroke="#3a4050" stroke-width="3" stroke-linecap="round"/>
+          <!-- 破碎的心 -->
+          <text x="254" y="234" font-size="34" fill="#e03050" style="animation: shimmer 2s infinite;">💔</text>
+        </g>
+
+        <!-- 三四郎名字 -->
+        <rect x="178" y="428" width="100" height="28" rx="6" fill="rgba(0,0,0,0.45)"/>
+        <text x="228" y="447" font-size="15" fill="#f5e6c8" text-anchor="middle">三四郎</text>
+
+        <!-- 台词（更大） -->
+        <rect x="98" y="456" width="340" height="58" rx="8" fill="rgba(0,0,0,0.55)"/>
+        <text x="268" y="480" font-size="18" fill="#e8d8b8" text-anchor="middle" font-style="italic" font-weight="bold">「ストレイ・シープ、</text>
+        <text x="268" y="503" font-size="18" fill="#e8d8b8" text-anchor="middle" font-style="italic" font-weight="bold">　ストレイ・シープ…」</text>
+
+        <!-- 注解 -->
+        <rect x="470" y="374" width="450" height="96" rx="8" fill="rgba(0,0,0,0.35)"/>
+        <text x="695" y="408" font-size="17" fill="#f5e6c8" text-anchor="middle" font-weight="bold">三四郎は何も言えないまま</text>
+        <text x="695" y="434" font-size="17" fill="#f5e6c8" text-anchor="middle">美禰子の結婚を遠くから見守った</text>
+        <text x="695" y="460" font-size="14" fill="#c0d8e8" text-anchor="middle">— これが三四郎の「成長」の形 —</text>
+
+        <text x="480" y="512" font-size="14" fill="#fff" text-anchor="middle" opacity="0.5">06 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 7: 主题升华 ===== -->
+    <div class="slide" id="s7">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <rect width="960" height="540" fill="#141e14"/>
+        <!-- 星空 -->
+        <circle cx="100" cy="60" r="2" fill="#fff" opacity="0.8" style="animation: blink 3s infinite;"/>
+        <circle cx="250" cy="40" r="1.5" fill="#fff" opacity="0.6" style="animation: blink 3s infinite 1s;"/>
+        <circle cx="420" cy="80" r="2.5" fill="#fff" opacity="0.7" style="animation: blink 3s infinite 0.5s;"/>
+        <circle cx="600" cy="50" r="2" fill="#fff" opacity="0.8" style="animation: blink 3s infinite 2s;"/>
+        <circle cx="780" cy="70" r="1.5" fill="#fff" opacity="0.6" style="animation: blink 3s infinite 1.5s;"/>
+        <circle cx="870" cy="35" r="2.5" fill="#fff" opacity="0.7" style="animation: blink 3s infinite 0.7s;"/>
+        <circle cx="50" cy="110" r="1.5" fill="#fff" opacity="0.5" style="animation: blink 4s infinite 0.3s;"/>
+        <circle cx="700" cy="30" r="2" fill="#fff" opacity="0.65" style="animation: blink 3.5s infinite 0.9s;"/>
+
+        <!-- 月亮 -->
+        <circle cx="830" cy="96" r="46" fill="none" stroke="#f0e8a0" stroke-width="2" opacity="0.6"/>
+        <circle cx="808" cy="85" r="46" fill="#141e14"/>
+
+        <!-- 大标题 -->
+        <text x="480" y="76" font-size="18" fill="#8ab898" text-anchor="middle" letter-spacing="5">THEME · この作品が伝えるもの</text>
+        <line x1="120" y1="90" x2="840" y2="90" stroke="#2a4a2a" stroke-width="1"/>
+
+        <!-- 三个主题（更大更清晰） -->
+        <g style="animation: slideUp 0.8s ease-out;">
+          <!-- 主题1 -->
+          <rect x="50" y="106" width="270" height="188" rx="12" fill="#182e20" stroke="#4a8a5a" stroke-width="2"/>
+          <text x="185" y="142" font-size="30" text-anchor="middle">🌊</text>
+          <text x="185" y="176" font-size="18" fill="#8ad8a0" text-anchor="middle" font-weight="bold">近代化の葛藤</text>
+          <line x1="72" y1="186" x2="298" y2="186" stroke="#2a5a3a" stroke-width="1"/>
+          <text x="185" y="212" font-size="15" fill="#90c0a0" text-anchor="middle">明治の波に揺れる個人</text>
+          <text x="185" y="234" font-size="15" fill="#90c0a0" text-anchor="middle">「日本」とは？</text>
+          <text x="185" y="256" font-size="15" fill="#90c0a0" text-anchor="middle">「自分」とは？</text>
+          <text x="185" y="282" font-size="13" fill="#6aaa8a" text-anchor="middle" font-style="italic">アイデンティティの危機</text>
+
+          <!-- 主题2 -->
+          <rect x="345" y="106" width="270" height="188" rx="12" fill="#16202e" stroke="#4a6a9a" stroke-width="2"/>
+          <text x="480" y="142" font-size="30" text-anchor="middle">💭</text>
+          <text x="480" y="176" font-size="18" fill="#80a8e0" text-anchor="middle" font-weight="bold">行動と傍観</text>
+          <line x1="367" y1="186" x2="593" y2="186" stroke="#2a3a5a" stroke-width="1"/>
+          <text x="480" y="212" font-size="15" fill="#90a8d8" text-anchor="middle">見ているだけの知識人</text>
+          <text x="480" y="234" font-size="15" fill="#90a8d8" text-anchor="middle">頭ではわかっているが</text>
+          <text x="480" y="256" font-size="15" fill="#90a8d8" text-anchor="middle">行動できない</text>
+          <text x="480" y="282" font-size="13" fill="#7090c8" text-anchor="middle" font-style="italic">現代にも通じるテーマ</text>
+
+          <!-- 主题3 -->
+          <rect x="640" y="106" width="270" height="188" rx="12" fill="#2e1818" stroke="#9a4a5a" stroke-width="2"/>
+          <text x="775" y="142" font-size="30" text-anchor="middle">🪞</text>
+          <text x="775" y="176" font-size="18" fill="#e09090" text-anchor="middle" font-weight="bold">美禰子の謎</text>
+          <line x1="662" y1="186" x2="888" y2="186" stroke="#5a2a3a" stroke-width="1"/>
+          <text x="775" y="212" font-size="15" fill="#d0a0a0" text-anchor="middle">受動的に見えながら</text>
+          <text x="775" y="234" font-size="15" fill="#d0a0a0" text-anchor="middle">実は自律している女性</text>
+          <text x="775" y="256" font-size="15" fill="#d0a0a0" text-anchor="middle">時代に抗う姿</text>
+          <text x="775" y="282" font-size="13" fill="#b07878" text-anchor="middle" font-style="italic">近代ジェンダー批評の先駆け</text>
+        </g>
+
+        <!-- 名言 -->
+        <rect x="72" y="312" width="816" height="104" rx="12" fill="rgba(255,255,255,0.05)" stroke="#4a7a5a" stroke-width="1.5"/>
+        <text x="480" y="350" font-size="22" fill="#e8d8a0" text-anchor="middle" letter-spacing="4" font-style="italic" font-weight="bold">「ストレイ・シープ」</text>
+        <text x="480" y="380" font-size="16" fill="#8ac8a0" text-anchor="middle" letter-spacing="2">—— 迷える羊。漱石が描いた近代日本人の魂 ——</text>
+        <text x="480" y="404" font-size="14" fill="#6a9a7a" text-anchor="middle">この一言に、小説のすべてが込められている</text>
+
+        <text x="480" y="498" font-size="14" fill="#fff" text-anchor="middle" opacity="0.35">07 / 08</text>
+      </svg>
+    </div>
+
+    <!-- ===== SLIDE 8: 结尾 ===== -->
+    <div class="slide" id="s8">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="endBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1a3a28"/>
+            <stop offset="100%" stop-color="#0a1a14"/>
+          </linearGradient>
+          <linearGradient id="goldG2" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f8e080"/>
+            <stop offset="100%" stop-color="#c09030"/>
+          </linearGradient>
+        </defs>
+        <rect width="960" height="540" fill="url(#endBg)"/>
+
+        <!-- 装饰线 -->
+        <line x1="72" y1="128" x2="888" y2="128" stroke="#4a7a5a" stroke-width="0.7" opacity="0.6"/>
+        <line x1="72" y1="400" x2="888" y2="400" stroke="#4a7a5a" stroke-width="0.7" opacity="0.6"/>
+
+        <!-- 标题 -->
+        <text x="480" y="74" font-size="22" fill="#8ab898" text-anchor="middle" letter-spacing="6" font-weight="bold">漱石「前期三部作」</text>
+
+        <!-- 三部作 -->
+        <g>
+          <!-- 三四郎 -->
+          <rect x="100" y="148" width="220" height="128" rx="10" fill="#183020" stroke="#4a8a5a" stroke-width="2"/>
+          <circle cx="210" cy="172" r="5" fill="#f0d878"/>
+          <text x="210" y="212" font-size="26" fill="#f0d878" text-anchor="middle" font-weight="bold">① 三四郎</text>
+          <text x="210" y="240" font-size="16" fill="#90c890" text-anchor="middle">1908年 ／ 恋と青春の迷い</text>
+          <rect x="130" y="255" width="160" height="26" rx="5" fill="#2a5a3a"/>
+          <text x="210" y="273" font-size="14" fill="#b0e8b0" text-anchor="middle">← 今回の作品</text>
+
+          <!-- 箭头 -->
+          <text x="332" y="218" font-size="28" fill="#4a8a5a">→</text>
+
+          <!-- それから -->
+          <rect x="370" y="148" width="220" height="128" rx="10" fill="#162030" stroke="#4a6a9a" stroke-width="2"/>
+          <circle cx="480" cy="172" r="5" fill="#80b0e8"/>
+          <text x="480" y="210" font-size="24" fill="#80b0e8" text-anchor="middle" font-weight="bold">② それから</text>
+          <text x="480" y="238" font-size="16" fill="#80a8d8" text-anchor="middle">1909年 ／ 愛と社会の矛盾</text>
+          <text x="480" y="266" font-size="14" fill="#6088b8" text-anchor="middle">三四郎の後日談的な物語</text>
+
+          <!-- 箭头 -->
+          <text x="602" y="218" font-size="28" fill="#4a6a9a">→</text>
+
+          <!-- 门 -->
+          <rect x="640" y="148" width="220" height="128" rx="10" fill="#2a2010" stroke="#9a7a4a" stroke-width="2"/>
+          <circle cx="750" cy="172" r="5" fill="#e0a868"/>
+          <text x="750" y="210" font-size="26" fill="#e0a868" text-anchor="middle" font-weight="bold">③ 門</text>
+          <text x="750" y="238" font-size="16" fill="#d0a070" text-anchor="middle">1910年 ／ 孤独と贖罪</text>
+          <text x="750" y="266" font-size="14" fill="#b88050" text-anchor="middle">静寂の中の自己発見</text>
+        </g>
+
+        <!-- 大标题 -->
+        <text x="480" y="356" font-size="58" fill="url(#goldG2)" text-anchor="middle" letter-spacing="14" style="animation: shimmer 3s infinite;" font-weight="bold">三四郎</text>
+        <text x="480" y="388" font-size="16" fill="#8ab898" text-anchor="middle" letter-spacing="6">NATSUME SOSEKI ／ 1908</text>
+
+        <!-- 底部 -->
+        <rect x="180" y="412" width="600" height="48" rx="6" fill="rgba(255,255,255,0.06)" stroke="#3a6a4a" stroke-width="1.5"/>
+        <text x="480" y="442" font-size="16" fill="#a0c0a0" text-anchor="middle" letter-spacing="3">マッチ棒でわかる日本文学　／　 END</text>
+
+        <text x="480" y="496" font-size="14" fill="#fff" text-anchor="middle" opacity="0.35">08 / 08</text>
+      </svg>
+    </div>
+
+  </div><!-- /stage -->
+
+  <!-- 控制栏 -->
+  <div id="controls">
+    <button id="playBtn" title="Play / Pause（P）">▶</button>
+    <button id="soundBtn" title="BGM オン/オフ（M）">🔇</button>
+    <button id="narrBtn" title="日本語ナレーション オン/オフ（N）">🔕</button>
+    <div id="progressBar" onclick="seekTo(event)">
+      <div id="progressFill"></div>
+    </div>
+    <span id="slideInfo">1 / 9</span>
+  </div>
+
+  <!-- 字幕 -->
+  <div id="subtitle">
+    <div id="subtitleText">▶ 自動再生：1枚14秒　／　スペース・矢印キーで手動操作　／　M：BGMオン　／　N：日本語ナレーション</div>
+  </div>
+
+</div><!-- /player -->
+
+<script>
+// ===== 日语播音员旁白系统（Web Speech API） =====
+let narrActive = false;
+let narrSupported = ('speechSynthesis' in window);
+let narrBtn = null;
+
+// 每页对应的日语旁白テキスト（含画面互动引导）
+const narrTexts = ["画面の中央に注目してください。真ん中に見える火柴人の人形——手に本を持ち、頭の上に「？」のマーク。\n\nこれが主人公、小川三四郎。\n\n夏目漱石が明治四十一年に書いた長編小説、『三四郎』の世界へようこそ。", "左側を見てください。三四郎が浮かれている人形がしますね。\n\n右側の青い枠では、物語の五大ポイントをご紹介しています。\n\n一つだけ覚えておいてください——三四郎は、村上春樹さんが「最も好きな日本文学の一つ」と語った作品なんですよ。", "汽車が走っています。画面中央の列車の窓に三四郎の姿が見えますか？探してみてください。\n\n熊本の暖かい故郷を離れて、東京帝国大学へ行く汽車のなか——三四郎は、これから都会という未知の世界に飛び込もうとしています。", "三つの世界が並んでいます。\n\n左の緑の円——故郷の世界。\n\n真んの青い円——学問の世界。\n\n右の赤い円——恋愛の世界。\n\n三四郎は、この三つの世界の間で迷い続けるのです。\n\n画面下に注目してください——「ストレイ・シープ」と書かれていますね。「迷える羊」。これが三四郎の本質です。", "池の緑の木にお気づきですか？柳が風に揺れているのが見えます。\n\nそして——画面右側、心が釘付けになるような女性、美禰子が現れます。\n\n注目してほしいのは、彼女が三四郎に一言言ったこと。\n\n「ストレイ・シープ」。\n\nこの一言が、三四郎の心に深く刺さるんです。", "では、ここで三四郎のことをよく観察してみましょう。\n\n左側の大きな火柴人の頭の上——「？」「！」「♡」が同時に浮かんでいるのが見えますね。\n\nこれが三四郎の本当の姿。\n\n恋にも、学問にも行動できない。\n\nこれが漱石のテーマ——近代化に揺れ動く、日本人の心なんです。", "注意して見てください。\n\n画面右上、二人連れた姿が見えますか——美禰子が、別の男性と結婚を発表しました。\n\nでは左側の三四郎はどうしているでしょう？\n\n「ストレイ・シープ、ストレイ・シープ……」——何も言えないまま、ただそれを見守るだけ。\n\nこれが三四郎の「成長」の形。これが切ないですね。", "ここからは、漱石が本当に伝えたかったことを三つの部屋にまとめてあります。\n\n一つ目、近代化の葛藤。\n\n二つ目、行動できない知識人。\n\n三つ目、美禰子の謎——時代に抗う自律した女性。\n\nそして、画面中央の名言ボックスに注目してください。「ストレイ・シープ」——この一言に、小説のすべてが込められているんです。", "『三四郎』は漱石の「前期三部作」の第一作です。\n\n引き続き、『それから』、『門』と続く物語。\n\nぜひ三作を通してお読みください。\n\nご視聴、大切な時間を割いていただきありがとうございました。\n\nまたお会いしましょう！"];
+
+
+
+function speakNarration(idx) {
+  if (!narrSupported || !narrActive) return;
+  window.speechSynthesis.cancel();
+
+  // 等待语音列表加载（有时需要延迟）
+  const voices = window.speechSynthesis.getVoices();
+
+  const utter = new SpeechSynthesisUtterance(narrTexts[idx]);
+  utter.lang = 'ja-JP';
+
+  // 语速调慢，听起来更像真人播音员
+  utter.rate = 0.82;
+  // 音调略低，更沉稳
+  utter.pitch = 0.95;
+  utter.volume = 0.95;
+
+  // 智能选择最自然的日语女声
+  // 优先级：Microsoft Sayaka/Haruka（Windows日语音质较好）> 其他女声 > 任何日语语音
+  const voiceRanking = [
+    v => v.lang.startsWith('ja') && /sayaka|haruka|yuki|Ayumi|Miyako/i.test(v.name),
+    v => v.lang.startsWith('ja') && /女|Female/i.test(v.name) && !/male/i.test(v.name),
+    v => v.lang.startsWith('ja') && !/male/i.test(v.name),
+    v => v.lang.startsWith('ja')
+  ];
+
+  let selectedVoice = null;
+  for (const check of voiceRanking) {
+    selectedVoice = voices.find(check);
+    if (selectedVoice) break;
+  }
+
+  if (selectedVoice) {
+    utter.voice = selectedVoice;
+  }
+
+  window.speechSynthesis.speak(utter);
+}
+
+function toggleNarration() {
+  narrActive = !narrActive;
+  const btn = document.getElementById('narrBtn');
+  if (narrActive) {
+    btn.textContent = '🎙️';
+    btn.classList.add('active');
+    // 旁白开启时，暂停自动播放（让用户专心听配音）
+    if (playing) stopPlay();
+    // 等待语音列表加载后开始朗读
+    const trySpeak = () => {
+      const v = window.speechSynthesis.getVoices();
+      if (v.length > 0) {
+        speakNarration(current);
+      } else {
+        setTimeout(trySpeak, 300);
+      }
+    };
+    trySpeak();
+  } else {
+    window.speechSynthesis.cancel();
+    btn.textContent = '🔕';
+    btn.classList.remove('active');
+  }
+}
+
+// ===== Web Audio API BGM 生成 =====
+// 使用 Web Audio API 生成轻柔的日式风格背景音乐
+let audioCtx = null;
+let bgmNodes = [];
+let bgmActive = false;
+
+function createBGM() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  stopBGM();
+
+  // 主旋律音符（五声音阶：A D E G A）
+  const melody = [
+    { freq: 440, dur: 2.0, delay: 0 },
+    { freq: 293.66, dur: 2.0, delay: 2.1 },
+    { freq: 329.63, dur: 2.0, delay: 4.2 },
+    { freq: 392.0,  dur: 2.0, delay: 6.3 },
+    { freq: 440,    dur: 3.0, delay: 8.4 },
+    { freq: 329.63, dur: 2.0, delay: 11.5 },
+    { freq: 293.66, dur: 3.0, delay: 13.6 },
+  ];
+
+  const loopDur = 16.7;
+  let looping = true;
+  let startTime = audioCtx.currentTime;
+
+  function scheduleLoop(offset) {
+    if (!looping) return;
+
+    const masterGain = audioCtx.createGain();
+    masterGain.gain.setValueAtTime(0, audioCtx.currentTime + offset);
+    masterGain.gain.linearRampToValueAtTime(0.18, audioCtx.currentTime + offset + 1.5);
+    masterGain.connect(audioCtx.destination);
+    bgmNodes.push(masterGain);
+
+    melody.forEach(note => {
+      // 主音（正弦波）
+      const osc = audioCtx.createOscillator();
+      const envGain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = note.freq;
+      envGain.gain.setValueAtTime(0, audioCtx.currentTime + offset + note.delay);
+      envGain.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + offset + note.delay + 0.12);
+      envGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + offset + note.delay + note.dur);
+      osc.connect(envGain);
+      envGain.connect(masterGain);
+      osc.start(audioCtx.currentTime + offset + note.delay);
+      osc.stop(audioCtx.currentTime + offset + note.delay + note.dur + 0.1);
+      bgmNodes.push(osc);
+
+      // 泛音（三角波，低八度）
+      const osc2 = audioCtx.createOscillator();
+      const envGain2 = audioCtx.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.value = note.freq / 2;
+      envGain2.gain.setValueAtTime(0, audioCtx.currentTime + offset + note.delay);
+      envGain2.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + offset + note.delay + 0.2);
+      envGain2.gain.linearRampToValueAtTime(0, audioCtx.currentTime + offset + note.delay + note.dur * 1.2);
+      osc2.connect(envGain2);
+      envGain2.connect(masterGain);
+      osc2.start(audioCtx.currentTime + offset + note.delay);
+      osc2.stop(audioCtx.currentTime + offset + note.delay + note.dur * 1.2 + 0.1);
+      bgmNodes.push(osc2);
+    });
+
+    // 持续的低音背景垫
+    const padOsc = audioCtx.createOscillator();
+    const padGain = audioCtx.createGain();
+    padOsc.type = 'sine';
+    padOsc.frequency.value = 146.83; // D3
+    padGain.gain.setValueAtTime(0, audioCtx.currentTime + offset);
+    padGain.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + offset + 2);
+    padGain.gain.linearRampToValueAtTime(0.08, audioCtx.currentTime + offset + loopDur - 2);
+    padGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + offset + loopDur);
+    padOsc.connect(padGain);
+    padGain.connect(masterGain);
+    padOsc.start(audioCtx.currentTime + offset);
+    padOsc.stop(audioCtx.currentTime + offset + loopDur);
+    bgmNodes.push(padOsc);
+
+    // 安排下一次循环
+    setTimeout(() => {
+      if (looping) scheduleLoop(0);
+    }, (loopDur - 0.3) * 1000);
+  }
+
+  scheduleLoop(0);
+  return () => { looping = false; };
+}
+
+function stopBGM() {
+  bgmNodes.forEach(n => {
+    try { n.stop && n.stop(); n.disconnect && n.disconnect(); } catch(e){}
+  });
+  bgmNodes = [];
+}
+
+let stopLoop = null;
+
+function toggleBGM() {
+  bgmActive = !bgmActive;
+  const btn = document.getElementById('soundBtn');
+  if (bgmActive) {
+    stopLoop = createBGM();
+    btn.textContent = '🔊';
+    btn.classList.add('active');
+  } else {
+    if (stopLoop) stopLoop();
+    stopBGM();
+    btn.textContent = '🔇';
+    btn.classList.remove('active');
+  }
+}
+
+// ===== 幻灯片控制 =====
+const slides = document.querySelectorAll('.slide');
+const subtitles = [
+  "📖 夏目漱石の長編小説『三四郎』— 明治時代、東京を舞台にした青年の成長物語",
+  "📚 1908年（明治41年）朝日新聞連載。九州から上京した三四郎が「学問・恋・社会」に揺れる物語",
+  "🚂 熊本から汽車に乗って東京帝国大学へ。車内で女性に「度胸がない」と言われてしまう三四郎",
+  "🌍 三四郎が迷い込む三つの世界：①故郷・家族　②学問・知識　③恋愛・美禰子",
+  "🌿 大学の池のほとりで謎めいた美禰子と出会う。「ストレイ・シープ（迷える羊）」が三四郎の心に刺さる",
+  "💭 美禰子に惹かれながらも何もできない三四郎。近代日本人の「精神的な漂流」を象徴している",
+  "💔 美禰子は突然別の男性と結婚。三四郎はただ呟く——「ストレイ・シープ、ストレイ・シープ…」",
+  "💡 漱石のテーマ：近代化の葛藤、行動できない知識人、そして謎めいた美禰子の自律性",
+  "📚 『三四郎』は前期三部作の第一作。続けて『それから』（1909）→『門』（1910）もぜひ。ご視聴ありがとうございました！"
+];
+
+let current = 0;
+let playing = false;
+let timer = null;
+// 幻灯片停留时间：14秒（给日语旁白足够的播放时间）
+const INTERVAL = 14000;
+
+const dotsEl = document.getElementById('dots');
+const playBtn = document.getElementById('playBtn');
+const soundBtn = document.getElementById('soundBtn');
+const progressFill = document.getElementById('progressFill');
+const slideInfo = document.getElementById('slideInfo');
+const subtitleText = document.getElementById('subtitleText');
+
+// 生成点点
+slides.forEach((_, i) => {
+  const d = document.createElement('div');
+  d.className = 'dot' + (i === 0 ? ' active' : '');
+  d.addEventListener('click', () => goTo(i));
+  dotsEl.appendChild(d);
+});
+
+function goTo(idx) {
+  slides[current].classList.remove('active');
+  document.querySelectorAll('.dot')[current].classList.remove('active');
+  current = (idx + slides.length) % slides.length;
+  slides[current].classList.add('active');
+  document.querySelectorAll('.dot')[current].classList.add('active');
+  progressFill.style.width = ((current / (slides.length - 1)) * 100) + '%';
+  slideInfo.textContent = (current + 1) + ' / ' + slides.length;
+  subtitleText.style.opacity = '0';
+  setTimeout(() => {
+    subtitleText.textContent = subtitles[current];
+    subtitleText.style.opacity = '1';
+  }, 300);
+  // 触发日语旁白
+  speakNarration(current);
+}
+
+function next() {
+  if (current < slides.length - 1) {
+    goTo(current + 1);
+  } else {
+    stopPlay();
+  }
+}
+
+function startPlay() {
+  // 如果旁白已开启，禁止自动播放（防止打断配音）
+  if (narrActive) return;
+  playing = true;
+  playBtn.textContent = '⏸';
+  timer = setInterval(next, INTERVAL);
+}
+
+function stopPlay() {
+  playing = false;
+  playBtn.textContent = '▶';
+  clearInterval(timer);
+}
+
+playBtn.addEventListener('click', () => {
+  if (playing) stopPlay();
+  else startPlay();
+});
+
+soundBtn.addEventListener('click', toggleBGM);
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+  if (e.key === 'ArrowLeft') goTo(current - 1);
+  if (e.key === 'p' || e.key === 'P') playBtn.click();
+  if (e.key === 'm' || e.key === 'M') toggleBGM();
+  if (e.key === 'n' || e.key === 'N') toggleNarration();
+});
+
+// 绑定旁白按钮
+document.getElementById('narrBtn').addEventListener('click', toggleNarration);
+
+// 预加载语音列表（Windows系统日语语音可能需要加载时间）
+if (narrSupported) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => {
+    window.speechSynthesis.getVoices();
+  };
+}
+
+function seekTo(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const ratio = (e.clientX - rect.left) / rect.width;
+  const idx = Math.round(ratio * (slides.length - 1));
+  goTo(Math.max(0, Math.min(slides.length - 1, idx)));
+}
+
+// 初始化
+subtitleText.textContent = subtitles[0];
+slideInfo.textContent = '1 / ' + slides.length;
+</script>
+
+</body>
+</html>
